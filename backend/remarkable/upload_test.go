@@ -18,6 +18,7 @@ import (
 	"github.com/rclone/rclone/fs/config"
 	"github.com/rclone/rclone/fs/fserrors"
 	"github.com/rclone/rclone/fs/object"
+	"github.com/rclone/rclone/fs/rc"
 	"github.com/rclone/rclone/vfs"
 	"github.com/rclone/rclone/vfs/vfscommon"
 )
@@ -228,6 +229,19 @@ func TestVFSBrowserDownloadImportsAfterRename(t *testing.T) {
 		}
 		if len(uploads) > 1 || time.Now().After(deadline) {
 			t.Fatalf("upload calls = %#v, want exactly the renamed import", uploads)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	// The fake records the upload inside Put, before VFS has finished the
+	// writeback and replaced the virtual import name, so a listing taken now
+	// can still show it. Wait for the writeback queue to drain first.
+	for {
+		stats := mounted.Stats()["diskCache"].(rc.Params)
+		if stats["uploadsInProgress"] == 0 && stats["uploadsQueued"] == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("VFS writeback did not finish: %v", stats)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
